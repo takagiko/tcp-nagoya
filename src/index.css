@@ -1,3 +1,9 @@
+:root {
+  /* 筆文字に近い書体を優先（教科書体・楷書体 → 明朝体の順に探す） */
+  --font-brush: 'UD デジタル 教科書体 NK-B', 'UD Digi Kyokasho NK-B', 'YuKyokasho', 'HG正楷書体-PRO',
+    'Klee', 'Yu Mincho', 'YuMincho', 'Hiragino Mincho ProN', 'Noto Serif JP', serif;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -11,8 +17,19 @@ body,
 }
 
 body {
-  font-family: system-ui, 'Segoe UI', Roboto, 'Hiragino Kaku Gothic ProN',
-    'Noto Sans JP', sans-serif;
-  background: #05081a;
-  color: #e8ecf8;
+  overflow: hidden;
+  overscroll-behavior: none;
+  font-family: system-ui, 'Segoe UI', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', sans-serif;
+  background: #1b2238;
+  color: #f4efe3;
+  /* 長押しで文字選択やメニューが出ないようにする（スマホ） */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  font: inherit;
+  touch-action: manipulation;
 }

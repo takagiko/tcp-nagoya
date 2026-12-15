@@ -1,112 +1,109 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { PAPER_HEIGHT, PAPER_WIDTH, ShodoBoard, type BoardState } from './shodo/board'
 import './App.css'
 
-// 動作確認用の最小デモ：クリックした場所に花火が上がる Canvas アニメーション。
-// 「ブラウザ完結・外部依存なし・即デモ可能」という当日構成の確認を兼ねています。
-// 本番の開発では、このファイルを丸ごと置き換えてください。
+const PAPER_RATIO = PAPER_WIDTH / PAPER_HEIGHT
 
-type Particle = {
-  x: number
-  y: number
-  vx: number
-  vy: number
-  life: number
-  maxLife: number
-  color: string
+function fileName(): string {
+  const d = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `shodo-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.png`
 }
 
-const COLORS = ['#ffd166', '#ef476f', '#06d6a0', '#118ab2', '#c77dff', '#ff9f1c']
-
 export default function App() {
+  const stageRef = useRef<HTMLElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const boardRef = useRef<ShodoBoard | null>(null)
+  const [board, setBoard] = useState<BoardState>({ isEmpty: true, canUndo: false })
+  const [paper, setPaper] = useState({ width: 0, height: 0 })
 
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
-
-    let particles: Particle[] = []
-    let raf = 0
-
-    const resize = () => {
-      canvas.width = canvas.clientWidth * window.devicePixelRatio
-      canvas.height = canvas.clientHeight * window.devicePixelRatio
-    }
-    resize()
-    window.addEventListener('resize', resize)
-
-    const launch = (x: number, y: number) => {
-      const color = COLORS[Math.floor(Math.random() * COLORS.length)]
-      const count = 90
-      for (let i = 0; i < count; i++) {
-        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.15
-        const speed = (Math.random() * 0.6 + 0.4) * 5.2
-        const maxLife = 55 + Math.random() * 35
-        particles.push({
-          x,
-          y,
-          vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed,
-          life: maxLife,
-          maxLife,
-          color,
-        })
-      }
-    }
-
-    const tick = () => {
-      ctx.fillStyle = 'rgba(5, 8, 20, 0.22)'
-      ctx.fillRect(0, 0, canvas.width, canvas.height)
-      particles = particles.filter((p) => p.life > 0)
-      for (const p of particles) {
-        p.x += p.vx
-        p.y += p.vy
-        p.vy += 0.045 // gravity
-        p.vx *= 0.985
-        p.vy *= 0.985
-        p.life -= 1
-        const alpha = Math.max(p.life / p.maxLife, 0)
-        ctx.globalAlpha = alpha
-        ctx.fillStyle = p.color
-        ctx.beginPath()
-        ctx.arc(p.x, p.y, 2.1, 0, Math.PI * 2)
-        ctx.fill()
-      }
-      ctx.globalAlpha = 1
-      raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
-
-    // 起動直後に1発、デモとして自動で打ち上げる
-    const t = window.setTimeout(() => {
-      launch(canvas.width * (0.35 + Math.random() * 0.3), canvas.height * 0.35)
-    }, 500)
-
-    const onClick = (e: MouseEvent) => {
-      const rect = canvas.getBoundingClientRect()
-      launch(
-        (e.clientX - rect.left) * window.devicePixelRatio,
-        (e.clientY - rect.top) * window.devicePixelRatio,
-      )
-    }
-    canvas.addEventListener('click', onClick)
-
+    const b = new ShodoBoard(canvas, setBoard)
+    boardRef.current = b
     return () => {
-      cancelAnimationFrame(raf)
-      window.clearTimeout(t)
-      window.removeEventListener('resize', resize)
-      canvas.removeEventListener('click', onClick)
+      b.destroy()
+      boardRef.current = null
     }
   }, [])
 
+  // 画面の大きさに合わせて、半紙の縦横比を保ったまま最大の大きさで表示する
+  useEffect(() => {
+    const stage = stageRef.current
+    if (!stage) return
+    const fit = () => {
+      const width = Math.floor(Math.min(stage.clientWidth, stage.clientHeight * PAPER_RATIO))
+      setPaper({ width, height: Math.floor(width / PAPER_RATIO) })
+    }
+    fit()
+    const observer = new ResizeObserver(fit)
+    observer.observe(stage)
+    return () => observer.disconnect()
+  }, [])
+
+  // PC では Ctrl+Z（Mac は ⌘+Z）でも戻せる
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
+        e.preventDefault()
+        boardRef.current?.undo()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const save = async () => {
+    const blob = await boardRef.current?.toBlob()
+    if (!blob) return
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = fileName()
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  }
+
   return (
     <div className="app">
-      <header className="hud">
-        <h1>TCP NAGOYA Template</h1>
-        <p>クリックすると花火が上がります（動作確認用デモ）</p>
+      <header className="title">
+        <span className="seal" aria-hidden="true">
+          書
+        </span>
+        <h1>オンライン書道</h1>
       </header>
-      <canvas ref={canvasRef} className="stage" />
+
+      <main className="stage" ref={stageRef}>
+        <div className="paper" style={{ width: paper.width, height: paper.height }}>
+          <canvas ref={canvasRef} className="paper-canvas" aria-label="半紙。指・マウス・ペンで書けます" />
+          <div className="bunchin" aria-hidden="true" />
+          {board.isEmpty && (
+            <div className="hint" aria-hidden="true">
+              <p className="hint-main">ここに書いてみよう</p>
+              <p className="hint-sub">
+                ゆっくり動かすと太く
+                <br />
+                すばやく払うと細く抜けます
+              </p>
+            </div>
+          )}
+        </div>
+      </main>
+
+      <nav className="toolbar">
+        <button type="button" onClick={() => boardRef.current?.undo()} disabled={!board.canUndo}>
+          戻す
+        </button>
+        <button type="button" onClick={() => boardRef.current?.clear()} disabled={board.isEmpty}>
+          書き直す
+        </button>
+        <button type="button" className="primary" onClick={save} disabled={board.isEmpty}>
+          保存
+        </button>
+      </nav>
     </div>
   )
 }
