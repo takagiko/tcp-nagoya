@@ -4,7 +4,7 @@ import { createPaperTexture } from './paper'
 /** キャンバスの解像度。半紙（242×333mm）とほぼ同じ縦横比で、表示サイズにかかわらず固定 */
 export const PAPER_WIDTH = 1200
 export const PAPER_HEIGHT = 1645
-const BRUSH_SIZE = 38
+const BRUSH_SIZE = 40
 
 export type BoardState = {
   isEmpty: boolean
