@@ -1,5 +1,73 @@
-/** お手本の字 */
-export const MODEL_CHARS = ['永', '大', '山', '川', '水', '火', '木', '心', '花', '空', '夢', '和']
+export type LevelId = 'easy' | 'normal' | 'hard' | 'yoji'
+
+export type Level = {
+  id: LevelId
+  label: string
+  /** 採点モードでお手本を見せる秒数 */
+  previewSeconds: number
+  /** お手本（1字、または四字熟語） */
+  items: string[]
+}
+
+/** お手本のむずかしさ。漢字は画数で分ける（初級 8画まで・中級 9〜13画・上級 14画以上） */
+export const LEVELS: Level[] = [
+  {
+    id: 'easy',
+    label: '初級',
+    previewSeconds: 3,
+    items: ['永', '大', '山', '川', '水', '火', '木', '心', '花', '空', '光', '和'],
+  },
+  {
+    id: 'normal',
+    label: '中級',
+    previewSeconds: 4,
+    items: ['春', '風', '海', '美', '星', '書', '夏', '桜', '雪', '道', '夢', '愛'],
+  },
+  {
+    id: 'hard',
+    label: '上級',
+    previewSeconds: 5,
+    items: ['静', '魂', '舞', '輝', '縁', '龍', '樹', '優', '翼', '麗', '響', '鶴'],
+  },
+  {
+    id: 'yoji',
+    label: '四字熟語',
+    previewSeconds: 6,
+    items: [
+      '温故知新',
+      '一期一会',
+      '以心伝心',
+      '一石二鳥',
+      '有言実行',
+      '七転八起',
+      '日進月歩',
+      '花鳥風月',
+      '春夏秋冬',
+      '自由自在',
+      '大器晩成',
+      '初志貫徹',
+    ],
+  },
+]
+
+/** 字を置く枠。cx・w は紙の幅、cy・h は紙の高さに対する割合。em があれば字の大きさをそろえる */
+export type Slot = { char: string; cx: number; cy: number; w: number; h: number; em?: number }
+
+/** 1字：紙の中央に、字の形に合わせて大きく */
+const SINGLE_SLOT = { cx: 0.5, cy: 0.53, w: 0.74, h: 0.6 }
+/** 4字：右の列の上・下、左の列の上・下の順（半紙に縦2行で書く形）。字の大きさはそろえる */
+const FOUR_SLOTS = [
+  { cx: 0.73, cy: 0.335, w: 0.4, h: 0.28, em: 0.44 },
+  { cx: 0.73, cy: 0.69, w: 0.4, h: 0.28, em: 0.44 },
+  { cx: 0.27, cy: 0.335, w: 0.4, h: 0.28, em: 0.44 },
+  { cx: 0.27, cy: 0.69, w: 0.4, h: 0.28, em: 0.44 },
+]
+
+export function slotsFor(text: string): Slot[] {
+  const chars = Array.from(text)
+  if (chars.length === 4) return chars.map((char, i) => ({ char, ...FOUR_SLOTS[i] }))
+  return [{ char: chars[0] ?? '', ...SINGLE_SLOT }]
+}
 
 const FALLBACK_FONT = "'Yu Mincho', 'Hiragino Mincho ProN', serif"
 
@@ -9,24 +77,51 @@ function brushFont(): string {
   return v || FALLBACK_FONT
 }
 
-/** お手本の字を、紙の中央に大きく描く（字の実際の形に合わせて大きさと位置をそろえる） */
-export function drawModel(ctx: CanvasRenderingContext2D, char: string, color: string): void {
+/** 1字を枠に描く（字の実際の形に合わせて位置をそろえる） */
+function drawGlyph(ctx: CanvasRenderingContext2D, font: string, slot: Slot): void {
   const W = ctx.canvas.width
   const H = ctx.canvas.height
-  const font = brushFont()
-  ctx.save()
   ctx.font = `700 1000px ${font}`
-  ctx.textAlign = 'left'
-  ctx.textBaseline = 'alphabetic'
-  const m = ctx.measureText(char)
+  const m = ctx.measureText(slot.char)
   const gw = m.actualBoundingBoxLeft + m.actualBoundingBoxRight
   const gh = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent
-  const s = Math.min((W * 0.74) / gw, (H * 0.6) / gh)
-  const x = W / 2 - ((m.actualBoundingBoxRight - m.actualBoundingBoxLeft) * s) / 2
-  const y = H * 0.53 + ((m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) * s) / 2
+  let s = Math.min((W * slot.w) / gw, (H * slot.h) / gh)
+  if (slot.em) s = Math.min(s, (W * slot.em) / 1000)
+  const x = W * slot.cx - ((m.actualBoundingBoxRight - m.actualBoundingBoxLeft) * s) / 2
+  const y = H * slot.cy + ((m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) * s) / 2
   ctx.font = `700 ${1000 * s}px ${font}`
+  ctx.fillText(slot.char, x, y)
+}
+
+/** お手本（1字、または四字熟語）を紙に描く */
+export function drawModel(ctx: CanvasRenderingContext2D, text: string, color: string): void {
+  const font = brushFont()
+  ctx.save()
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
   ctx.fillStyle = color
-  ctx.fillText(char, x, y)
+  for (const slot of slotsFor(text)) drawGlyph(ctx, font, slot)
+  ctx.restore()
+}
+
+/** 四字熟語のとき、4つの枠の境目にうすい点線を引く（下敷きの罫線のつもり） */
+export function drawGuides(ctx: CanvasRenderingContext2D, text: string, color: string): void {
+  if (slotsFor(text).length !== 4) return
+  const W = ctx.canvas.width
+  const H = ctx.canvas.height
+  const [top, bottom, left] = [FOUR_SLOTS[0], FOUR_SLOTS[1], FOUR_SLOTS[2]]
+  const midX = ((top.cx + left.cx) / 2) * W
+  const midY = ((top.cy + bottom.cy) / 2) * H
+  ctx.save()
+  ctx.strokeStyle = color
+  ctx.lineWidth = 4
+  ctx.setLineDash([18, 14])
+  ctx.beginPath()
+  ctx.moveTo(midX, (top.cy - top.h / 2 - 0.02) * H)
+  ctx.lineTo(midX, (bottom.cy + bottom.h / 2 + 0.02) * H)
+  ctx.moveTo(0.05 * W, midY)
+  ctx.lineTo(0.95 * W, midY)
+  ctx.stroke()
   ctx.restore()
 }
 
@@ -125,20 +220,56 @@ function dilate(g: Grid, r: number): Uint8Array {
   return out
 }
 
+/** マスごとに、いちばん近い枠の番号を決める（4字なら紙を4つに分けることになる） */
+function ownerOfCells(slots: Slot[], g: Grid, W: number, H: number): Uint8Array {
+  const owner = new Uint8Array(g.w * g.h)
+  if (slots.length === 1) return owner
+  for (let y = 0; y < g.h; y++) {
+    for (let x = 0; x < g.w; x++) {
+      let best = 0
+      let bestD = Infinity
+      slots.forEach((s, i) => {
+        const d = ((x + 0.5) * CELL - s.cx * W) ** 2 + ((y + 0.5) * CELL - s.cy * H) ** 2
+        if (d < bestD) {
+          bestD = d
+          best = i
+        }
+      })
+      owner[y * g.w + x] = best
+    }
+  }
+  return owner
+}
+
+function pick(g: Grid, owner: Uint8Array, k: number): Grid {
+  return { on: g.on.map((v, i) => (owner[i] === k ? v : 0)), w: g.w, h: g.h }
+}
+
+export type Score = { total: number; parts: number[] }
+
 /**
- * 書いた字をお手本と比べて 0〜100 点を返す。
- * 位置と大きさをお手本に合わせたうえで（大きさは SCALE_MIN〜SCALE_MAX 倍まで）、
- * 「書いた墨のうちお手本に重なる割合」と「お手本のうち墨で埋まった割合」の調和平均で決める。
+ * 書いた字をお手本と比べて 0〜100 点を返す。四字熟語は1字ずつ採点して平均する（parts が1字ずつの点）。
  */
-export function scoreWriting(ink: ImageData, char: string): number {
+export function scoreWriting(ink: ImageData, text: string): Score {
+  const slots = slotsFor(text)
   const canvas = document.createElement('canvas')
   canvas.width = ink.width
   canvas.height = ink.height
   const ctx = canvas.getContext('2d')
-  if (!ctx) return 0
-  drawModel(ctx, char, '#000')
+  if (!ctx) return { total: 0, parts: slots.map(() => 0) }
+  drawModel(ctx, text, '#000')
   const model = toGrid(ctx.getImageData(0, 0, ink.width, ink.height), (d, i) => d[i + 3] > 128)
   const written = toGrid(ink, (d, i) => d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11 < 110)
+  const owner = ownerOfCells(slots, model, ink.width, ink.height)
+  const parts = slots.map((_, k) => scoreGrid(pick(model, owner, k), pick(written, owner, k)))
+  return { total: Math.round(parts.reduce((a, b) => a + b, 0) / parts.length), parts }
+}
+
+/**
+ * 1字ぶんの採点。位置と大きさをお手本に合わせたうえで（大きさは SCALE_MIN〜SCALE_MAX 倍まで）、
+ * 「書いた墨のうちお手本に重なる割合」と「お手本のうち墨で埋まった割合」の調和平均で決める。
+ */
+function scoreGrid(model: Grid, written: Grid): number {
   const mb = bbox(model)
   const wb = bbox(written)
   if (!mb || !wb) return 0

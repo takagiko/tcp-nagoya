@@ -157,9 +157,45 @@
   font-size: 18px;
 }
 
+/* 四字熟語は字が多いので、スマホでも1行に収まるよう小さめに */
+.modes .next-char.yoji .next-char-glyph {
+  font-size: 15px;
+  letter-spacing: 0;
+}
+
 .modes button:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+/* ---- むずかしさ ---- */
+.levels {
+  flex: none;
+  align-self: center;
+  display: flex;
+  gap: 2px;
+  margin-top: 8px;
+  padding: 2px;
+  border: 1px solid rgba(244, 239, 227, 0.3);
+  border-radius: 999px;
+}
+
+.levels button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(244, 239, 227, 0.85);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+
+.levels button.active {
+  background: #c0392b;
+  color: #fff6ec;
 }
 
 /* ---- お手本・採点 ---- */
@@ -235,6 +271,28 @@
 .score-unit {
   font-size: 18px;
   font-size: 5.4cqw;
+}
+
+/* 四字熟語の1字ずつの点（字のすぐ下に、先生の朱書きのように） */
+.part-score {
+  position: absolute;
+  margin-top: 0.6%;
+  color: #c0392b;
+  font-family: var(--font-brush);
+  font-size: 15px;
+  font-size: 4.6cqw;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  text-shadow: 0 0 4px #f6f2e7;
+  animation: stamp-in 0.35s ease-out;
+}
+
+@keyframes stamp-in {
+  from {
+    opacity: 0;
+  }
 }
 
 .score-comment {

@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { PAPER_HEIGHT, PAPER_WIDTH, ShodoBoard, type BoardState } from './shodo/board'
-import { MODEL_CHARS, commentFor, drawModel, scoreWriting } from './shodo/model'
+import { LEVELS, commentFor, drawGuides, drawModel, scoreWriting, slotsFor, type LevelId } from './shodo/model'
 import './App.css'
 
 const PAPER_RATIO = PAPER_WIDTH / PAPER_HEIGHT
-/** 採点モードでお手本を見せる秒数 */
-const PREVIEW_SECONDS = 3
 
 type Mode = 'free' | 'trace' | 'test'
 /** 採点モードの段階：お手本を見せる → 書く → 結果 */
@@ -22,6 +20,10 @@ const MODEL_COLOR = {
   preview: 'rgba(40, 36, 32, 0.38)',
   result: 'rgba(200, 40, 30, 0.33)',
 }
+/** 四字熟語の4つの枠を区切る点線 */
+const GUIDE_COLOR = 'rgba(40, 36, 32, 0.16)'
+
+const levelOf = (id: LevelId) => LEVELS.find((l) => l.id === id) ?? LEVELS[0]
 
 function fileName(): string {
   const d = new Date()
@@ -37,12 +39,16 @@ export default function App() {
   const [board, setBoard] = useState<BoardState>({ isEmpty: true, canUndo: false })
   const [paper, setPaper] = useState({ width: 0, height: 0 })
   const [mode, setMode] = useState<Mode>('free')
-  const [charIndex, setCharIndex] = useState(0)
+  const [levelId, setLevelId] = useState<LevelId>('easy')
+  const [itemIndex, setItemIndex] = useState(0)
   const [phase, setPhase] = useState<Phase>('writing')
   const [round, setRound] = useState(0)
-  const [countdown, setCountdown] = useState(PREVIEW_SECONDS)
-  const [result, setResult] = useState<{ score: number; comment: string } | null>(null)
-  const char = MODEL_CHARS[charIndex]
+  const [countdown, setCountdown] = useState(0)
+  const [result, setResult] = useState<{ score: number; parts: number[]; comment: string } | null>(null)
+  const level = levelOf(levelId)
+  const item = level.items[itemIndex % level.items.length]
+  const isYoji = levelId === 'yoji'
+  const previewSeconds = level.previewSeconds
   const inTest = mode === 'test'
 
   useEffect(() => {
@@ -85,7 +91,7 @@ export default function App() {
   // 採点モード：お手本を数秒見せたら消して、書く段階へ
   useEffect(() => {
     if (mode !== 'test' || phase !== 'preview') return
-    let left = PREVIEW_SECONDS
+    let left = previewSeconds
     const id = window.setInterval(() => {
       left -= 1
       if (left <= 0) {
@@ -96,22 +102,24 @@ export default function App() {
       }
     }, 1000)
     return () => window.clearInterval(id)
-  }, [mode, phase, round])
+  }, [mode, phase, round, previewSeconds])
 
-  // お手本を、墨の上に重ねたキャンバスへ描く
+  // お手本を、墨の上に重ねたキャンバスへ描く（四字熟語は、書く枠の点線も）
   const modelColor =
     mode === 'trace' ? MODEL_COLOR.trace : inTest && phase !== 'writing' ? MODEL_COLOR[phase] : null
+  const showGuides = mode !== 'free'
   useEffect(() => {
     const c = modelRef.current
     const ctx = c?.getContext('2d')
     if (!c || !ctx) return
     ctx.clearRect(0, 0, c.width, c.height)
-    if (modelColor) drawModel(ctx, char, modelColor)
-  }, [modelColor, char])
+    if (showGuides) drawGuides(ctx, item, GUIDE_COLOR)
+    if (modelColor) drawModel(ctx, item, modelColor)
+  }, [modelColor, item, showGuides])
 
-  const startPreview = () => {
+  const startPreview = (seconds = previewSeconds) => {
     setResult(null)
-    setCountdown(PREVIEW_SECONDS)
+    setCountdown(seconds)
     setPhase('preview')
     setRound((r) => r + 1)
   }
@@ -127,9 +135,17 @@ export default function App() {
     }
   }
 
-  const nextChar = () => {
+  const changeLevel = (next: LevelId) => {
+    if (next === levelId) return
     boardRef.current?.clear()
-    setCharIndex((i) => (i + 1) % MODEL_CHARS.length)
+    setLevelId(next)
+    setItemIndex(0)
+    if (inTest) startPreview(levelOf(next).previewSeconds)
+  }
+
+  const nextItem = () => {
+    boardRef.current?.clear()
+    setItemIndex((i) => (i + 1) % level.items.length)
     if (inTest) startPreview()
   }
 
@@ -141,8 +157,8 @@ export default function App() {
   const grade = () => {
     const b = boardRef.current
     if (!b) return
-    const score = scoreWriting(b.getImageData(), char)
-    setResult({ score, comment: commentFor(score) })
+    const { total, parts } = scoreWriting(b.getImageData(), item)
+    setResult({ score: total, parts, comment: commentFor(total) })
     setPhase('result')
   }
 
@@ -163,7 +179,9 @@ export default function App() {
     mode === 'free'
       ? { main: 'ここに書いてみよう', sub: ['ゆっくり動かすと太く', 'すばやく払うと細く抜けます'] }
       : inTest && phase === 'writing'
-        ? { main: 'お手本を思い出して書こう', sub: ['書けたら「採点する」を', '押してください'] }
+        ? isYoji
+          ? { main: 'お手本を思い出して書こう', sub: ['右上から縦に、1ますに1字ずつ', '書けたら「採点する」を押してください'] }
+          : { main: 'お手本を思い出して書こう', sub: ['書けたら「採点する」を', '押してください'] }
         : null
 
   return (
@@ -189,11 +207,34 @@ export default function App() {
           </button>
         ))}
         {mode !== 'free' && (
-          <button type="button" className="next-char" onClick={nextChar} disabled={inTest && phase === 'preview'}>
-            <span className="next-char-glyph">{char}</span>次の字 ▶
+          <button
+            type="button"
+            className={isYoji ? 'next-char yoji' : 'next-char'}
+            onClick={nextItem}
+            disabled={inTest && phase === 'preview'}
+          >
+            <span className="next-char-glyph">{item}</span>
+            {isYoji ? '次へ' : '次の字'} ▶
           </button>
         )}
       </div>
+
+      {mode !== 'free' && (
+        <div className="levels" role="tablist" aria-label="むずかしさ">
+          {LEVELS.map((l) => (
+            <button
+              key={l.id}
+              type="button"
+              role="tab"
+              aria-selected={levelId === l.id}
+              className={levelId === l.id ? 'active' : ''}
+              onClick={() => changeLevel(l.id)}
+            >
+              {l.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       <main className="stage" ref={stageRef}>
         <div className="paper" style={{ width: paper.width, height: paper.height }}>
@@ -228,6 +269,16 @@ export default function App() {
                 <span className="score-num">{result.score}</span>
                 <span className="score-unit">点</span>
               </div>
+              {result.parts.length > 1 &&
+                slotsFor(item).map((s, i) => (
+                  <span
+                    key={i}
+                    className="part-score"
+                    style={{ left: `${s.cx * 100}%`, top: `${(s.cy + s.h / 2) * 100}%` }}
+                  >
+                    {s.char} {result.parts[i]}点
+                  </span>
+                ))}
               <p className="score-comment">{result.comment}</p>
             </div>
           )}
@@ -240,8 +291,8 @@ export default function App() {
             <button type="button" onClick={retry}>
               もう一度
             </button>
-            <button type="button" onClick={nextChar}>
-              次の字
+            <button type="button" onClick={nextItem}>
+              {isYoji ? '次の熟語' : '次の字'}
             </button>
             <button type="button" className="primary" onClick={save}>
               保存
