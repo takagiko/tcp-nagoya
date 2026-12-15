@@ -1,0 +1,36 @@
+.app {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: #05081a;
+}
+
+.stage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+
+.hud {
+  position: absolute;
+  top: 16px;
+  left: 20px;
+  z-index: 1;
+  color: #e8ecf8;
+  pointer-events: none;
+}
+
+.hud h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.hud p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  opacity: 0.75;
+}

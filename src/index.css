@@ -1,0 +1,18 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+}
+
+body {
+  font-family: system-ui, 'Segoe UI', Roboto, 'Hiragino Kaku Gothic ProN',
+    'Noto Sans JP', sans-serif;
+  background: #05081a;
+  color: #e8ecf8;
+}
