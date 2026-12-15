@@ -87,6 +87,11 @@ export class ShodoBoard {
     this.emit()
   }
 
+  /** 採点用に、紙の画素を取り出す */
+  getImageData(): ImageData {
+    return this.ctx.getImageData(0, 0, this.canvas.width, this.canvas.height)
+  }
+
   toBlob(): Promise<Blob | null> {
     return new Promise((resolve) => this.canvas.toBlob(resolve, 'image/png'))
   }

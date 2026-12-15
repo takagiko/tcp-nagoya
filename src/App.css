@@ -57,6 +57,8 @@
 .paper {
   position: relative;
   flex: none;
+  /* 中の文字サイズを紙の幅に合わせる（cqw） */
+  container-type: inline-size;
   box-shadow:
     0 1px 2px rgba(0, 0, 0, 0.4),
     0 12px 30px rgba(0, 0, 0, 0.45);
@@ -111,6 +113,156 @@
 .hint-sub {
   font-size: clamp(12px, 3.4vw, 15px);
   line-height: 1.7;
+}
+
+/* ---- モード切り替え ---- */
+.modes {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 10px 0;
+}
+
+.modes button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid rgba(244, 239, 227, 0.35);
+  border-radius: 999px;
+  background: transparent;
+  color: #f4efe3;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+
+.modes button.active {
+  border-color: #f4efe3;
+  background: #f4efe3;
+  color: #1b2238;
+}
+
+.modes .next-char {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-style: dashed;
+}
+
+.next-char-glyph {
+  font-family: var(--font-brush);
+  font-size: 18px;
+}
+
+.modes button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ---- お手本・採点 ---- */
+.model-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* お手本を見せている間と結果の表示中は、紙に書けないようにする */
+.cover {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  padding-bottom: 5%;
+}
+
+.preview p {
+  margin: 0;
+  font-family: var(--font-brush);
+  font-weight: 700;
+}
+
+.cover-label {
+  font-size: 18px;
+  font-size: 5.4cqw;
+  letter-spacing: 0.12em;
+  color: rgba(60, 50, 40, 0.8);
+}
+
+.countdown {
+  font-size: 44px;
+  font-size: 13cqw;
+  line-height: 1;
+  color: #c0392b;
+}
+
+.score {
+  position: absolute;
+  top: 6.5%;
+  right: 5%;
+  width: 30%;
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 4px solid rgba(192, 57, 43, 0.9);
+  border-radius: 50%;
+  background: rgba(255, 250, 240, 0.55);
+  color: #c0392b;
+  font-family: var(--font-brush);
+  font-weight: 700;
+  transform: rotate(-8deg);
+  animation: stamp 0.35s ease-out;
+}
+
+.score-num {
+  font-size: 40px;
+  font-size: 13cqw;
+  line-height: 1;
+}
+
+.score-unit {
+  font-size: 18px;
+  font-size: 5.4cqw;
+}
+
+.score-comment {
+  position: absolute;
+  left: 50%;
+  bottom: 5%;
+  margin: 0;
+  padding: 0.35em 1em;
+  border-radius: 999px;
+  background: rgba(192, 57, 43, 0.92);
+  color: #fff6ec;
+  font-size: 16px;
+  font-size: 4.8cqw;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: rotate(-8deg) scale(1.6);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(-8deg) scale(1);
+  }
 }
 
 .toolbar {

@@ -1,8 +1,27 @@
 import { useEffect, useRef, useState } from 'react'
 import { PAPER_HEIGHT, PAPER_WIDTH, ShodoBoard, type BoardState } from './shodo/board'
+import { MODEL_CHARS, commentFor, drawModel, scoreWriting } from './shodo/model'
 import './App.css'
 
 const PAPER_RATIO = PAPER_WIDTH / PAPER_HEIGHT
+/** 採点モードでお手本を見せる秒数 */
+const PREVIEW_SECONDS = 3
+
+type Mode = 'free' | 'trace' | 'test'
+/** 採点モードの段階：お手本を見せる → 書く → 結果 */
+type Phase = 'preview' | 'writing' | 'result'
+
+const MODES: { id: Mode; label: string }[] = [
+  { id: 'free', label: '自由' },
+  { id: 'trace', label: 'なぞる' },
+  { id: 'test', label: '採点' },
+]
+
+const MODEL_COLOR = {
+  trace: 'rgba(40, 36, 32, 0.17)',
+  preview: 'rgba(40, 36, 32, 0.38)',
+  result: 'rgba(200, 40, 30, 0.33)',
+}
 
 function fileName(): string {
   const d = new Date()
@@ -13,9 +32,18 @@ function fileName(): string {
 export default function App() {
   const stageRef = useRef<HTMLElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const modelRef = useRef<HTMLCanvasElement>(null)
   const boardRef = useRef<ShodoBoard | null>(null)
   const [board, setBoard] = useState<BoardState>({ isEmpty: true, canUndo: false })
   const [paper, setPaper] = useState({ width: 0, height: 0 })
+  const [mode, setMode] = useState<Mode>('free')
+  const [charIndex, setCharIndex] = useState(0)
+  const [phase, setPhase] = useState<Phase>('writing')
+  const [round, setRound] = useState(0)
+  const [countdown, setCountdown] = useState(PREVIEW_SECONDS)
+  const [result, setResult] = useState<{ score: number; comment: string } | null>(null)
+  const char = MODEL_CHARS[charIndex]
+  const inTest = mode === 'test'
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -54,6 +82,70 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  // 採点モード：お手本を数秒見せたら消して、書く段階へ
+  useEffect(() => {
+    if (mode !== 'test' || phase !== 'preview') return
+    let left = PREVIEW_SECONDS
+    const id = window.setInterval(() => {
+      left -= 1
+      if (left <= 0) {
+        window.clearInterval(id)
+        setPhase('writing')
+      } else {
+        setCountdown(left)
+      }
+    }, 1000)
+    return () => window.clearInterval(id)
+  }, [mode, phase, round])
+
+  // お手本を、墨の上に重ねたキャンバスへ描く
+  const modelColor =
+    mode === 'trace' ? MODEL_COLOR.trace : inTest && phase !== 'writing' ? MODEL_COLOR[phase] : null
+  useEffect(() => {
+    const c = modelRef.current
+    const ctx = c?.getContext('2d')
+    if (!c || !ctx) return
+    ctx.clearRect(0, 0, c.width, c.height)
+    if (modelColor) drawModel(ctx, char, modelColor)
+  }, [modelColor, char])
+
+  const startPreview = () => {
+    setResult(null)
+    setCountdown(PREVIEW_SECONDS)
+    setPhase('preview')
+    setRound((r) => r + 1)
+  }
+
+  const changeMode = (next: Mode) => {
+    if (next === mode) return
+    boardRef.current?.clear()
+    setMode(next)
+    if (next === 'test') startPreview()
+    else {
+      setResult(null)
+      setPhase('writing')
+    }
+  }
+
+  const nextChar = () => {
+    boardRef.current?.clear()
+    setCharIndex((i) => (i + 1) % MODEL_CHARS.length)
+    if (inTest) startPreview()
+  }
+
+  const retry = () => {
+    boardRef.current?.clear()
+    startPreview()
+  }
+
+  const grade = () => {
+    const b = boardRef.current
+    if (!b) return
+    const score = scoreWriting(b.getImageData(), char)
+    setResult({ score, comment: commentFor(score) })
+    setPhase('result')
+  }
+
   const save = async () => {
     const blob = await boardRef.current?.toBlob()
     if (!blob) return
@@ -67,6 +159,13 @@ export default function App() {
     window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
   }
 
+  const hint =
+    mode === 'free'
+      ? { main: 'ここに書いてみよう', sub: ['ゆっくり動かすと太く', 'すばやく払うと細く抜けます'] }
+      : inTest && phase === 'writing'
+        ? { main: 'お手本を思い出して書こう', sub: ['書けたら「採点する」を', '押してください'] }
+        : null
+
   return (
     <div className="app">
       <header className="title">
@@ -76,33 +175,101 @@ export default function App() {
         <h1>オンライン書道</h1>
       </header>
 
+      <div className="modes" role="tablist" aria-label="モード">
+        {MODES.map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            role="tab"
+            aria-selected={mode === m.id}
+            className={mode === m.id ? 'active' : ''}
+            onClick={() => changeMode(m.id)}
+          >
+            {m.label}
+          </button>
+        ))}
+        {mode !== 'free' && (
+          <button type="button" className="next-char" onClick={nextChar} disabled={inTest && phase === 'preview'}>
+            <span className="next-char-glyph">{char}</span>次の字 ▶
+          </button>
+        )}
+      </div>
+
       <main className="stage" ref={stageRef}>
         <div className="paper" style={{ width: paper.width, height: paper.height }}>
           <canvas ref={canvasRef} className="paper-canvas" aria-label="半紙。指・マウス・ペンで書けます" />
+          <canvas
+            ref={modelRef}
+            className="model-canvas"
+            width={PAPER_WIDTH}
+            height={PAPER_HEIGHT}
+            aria-hidden="true"
+          />
           <div className="bunchin" aria-hidden="true" />
-          {board.isEmpty && (
+          {hint && board.isEmpty && (
             <div className="hint" aria-hidden="true">
-              <p className="hint-main">ここに書いてみよう</p>
+              <p className="hint-main">{hint.main}</p>
               <p className="hint-sub">
-                ゆっくり動かすと太く
+                {hint.sub[0]}
                 <br />
-                すばやく払うと細く抜けます
+                {hint.sub[1]}
               </p>
+            </div>
+          )}
+          {inTest && phase === 'preview' && (
+            <div className="cover preview">
+              <p className="cover-label">よく見て覚えよう</p>
+              <p className="countdown">{countdown}</p>
+            </div>
+          )}
+          {inTest && phase === 'result' && result && (
+            <div className="cover result">
+              <div className="score">
+                <span className="score-num">{result.score}</span>
+                <span className="score-unit">点</span>
+              </div>
+              <p className="score-comment">{result.comment}</p>
             </div>
           )}
         </div>
       </main>
 
       <nav className="toolbar">
-        <button type="button" onClick={() => boardRef.current?.undo()} disabled={!board.canUndo}>
-          戻す
-        </button>
-        <button type="button" onClick={() => boardRef.current?.clear()} disabled={board.isEmpty}>
-          書き直す
-        </button>
-        <button type="button" className="primary" onClick={save} disabled={board.isEmpty}>
-          保存
-        </button>
+        {inTest && phase === 'result' ? (
+          <>
+            <button type="button" onClick={retry}>
+              もう一度
+            </button>
+            <button type="button" onClick={nextChar}>
+              次の字
+            </button>
+            <button type="button" className="primary" onClick={save}>
+              保存
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => boardRef.current?.undo()}
+              disabled={!board.canUndo || (inTest && phase === 'preview')}
+            >
+              戻す
+            </button>
+            <button type="button" onClick={() => boardRef.current?.clear()} disabled={board.isEmpty}>
+              書き直す
+            </button>
+            {inTest ? (
+              <button type="button" className="primary" onClick={grade} disabled={board.isEmpty || phase !== 'writing'}>
+                採点する
+              </button>
+            ) : (
+              <button type="button" className="primary" onClick={save} disabled={board.isEmpty}>
+                保存
+              </button>
+            )}
+          </>
+        )}
       </nav>
     </div>
   )
